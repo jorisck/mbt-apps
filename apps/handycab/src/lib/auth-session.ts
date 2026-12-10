@@ -50,19 +50,27 @@ export async function getSession(): Promise<Session | null> {
 }
 
 export async function setSession(s: Session): Promise<void> {
-  const jar = await cookies();
-  jar.set(COOKIE_NAME, encode(s), {
-    httpOnly: true,
-    secure: !IS_LOCAL,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30, // 30 jours
-  });
+  try {
+    const jar = await cookies();
+    jar.set(COOKIE_NAME, encode(s), {
+      httpOnly: true,
+      secure: !IS_LOCAL,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30, // 30 jours
+    });
+  } catch {
+    // Appelé depuis un Server Component (lecture seule sur cookies) — ignoré.
+  }
 }
 
 export async function clearSession(): Promise<void> {
-  const jar = await cookies();
-  jar.delete(COOKIE_NAME);
+  try {
+    const jar = await cookies();
+    jar.delete(COOKIE_NAME);
+  } catch {
+    // Appelé depuis un Server Component (lecture seule sur cookies) — ignoré.
+  }
 }
 
 // ─── Auth helpers ──────────────────────────────────────────────────────────
@@ -92,25 +100,40 @@ export async function refreshSession(): Promise<string | null> {
 }
 
 /**
+ * Retourne le profil et le jeton d'accès du passager connecté.
+ * En cas de 401, essaie de rafraîchir le jeton une fois.
+ * Si toujours non autorisé, retourne null.
+ */
+export async function getAuthenticatedSession(): Promise<{
+  profile: ProfileOut;
+  accessToken: string;
+} | null> {
+  const session = await getSession();
+  if (!session) return null;
+
+  const client = authClient();
+  let token = session.a;
+  let result = await client.getProfile(token);
+
+  if (!result.ok && result.error.status === 401) {
+    const newToken = await refreshSession();
+    if (!newToken) return null;
+    token = newToken;
+    result = await client.getProfile(token);
+  }
+
+  if (!result.ok) return null;
+  return { profile: result.data, accessToken: token };
+}
+
+/**
  * Retourne le profil du passager connecté.
  * En cas de 401, essaie de rafraîchir le jeton une fois.
  * Si toujours non autorisé, retourne null.
  */
 export async function getAuthenticatedProfile(): Promise<ProfileOut | null> {
-  const session = await getSession();
-  if (!session) return null;
-
-  const client = authClient();
-  let result = await client.getProfile(session.a);
-
-  if (!result.ok && result.error.status === 401) {
-    const newToken = await refreshSession();
-    if (!newToken) return null;
-    result = await client.getProfile(newToken);
-  }
-
-  if (!result.ok) return null;
-  return result.data;
+  const auth = await getAuthenticatedSession();
+  return auth?.profile ?? null;
 }
 
 /**

@@ -17,7 +17,7 @@ from app.domain.demandes import service as dem_service
 from app.domain.passengers import service as pax
 from app.errors import ApiProblem
 from app.models import Demande, Passenger, PassengerAddress
-from app.timeutil import fmt_brussels
+from app.timeutil import fmt_brussels, parse_brussels_local
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -122,13 +122,32 @@ class DemandeOut(BaseModel):
     service: str
     pickup_at: str
     pickup_address: dict[str, Any]
+    pickup_instructions: str | None = None
     dropoff_address: dict[str, Any]
     return_at: str | None
     passenger_count: int
+    needs: dict[str, Any] | None = None
+    comment: str | None = None
+    passenger_first_name: str | None = None
+    passenger_last_name: str | None = None
+    passenger_phone: str | None = None
+    passenger_email: str | None = None
     refusal_reason: str | None
     cancellation_reason: str | None
     revision: int
     created_at: str
+
+
+class DemandePatchIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    pickup_at: str | None = None
+    return_at: str | None = None
+    pickup_address: dict[str, Any] | None = None
+    dropoff_address: dict[str, Any] | None = None
+    pickup_instructions: str | None = Field(default=None, max_length=500)
+    passenger_count: int | None = Field(default=None, ge=1, le=8)
+    comment: str | None = Field(default=None, max_length=1000)
 
 
 class DemandeListOut(BaseModel):
@@ -148,9 +167,16 @@ def _demande_out(d: Demande) -> DemandeOut:
         service=d.service,
         pickup_at=fmt_brussels(d.pickup_at),
         pickup_address=d.pickup_address,
+        pickup_instructions=d.pickup_instructions,
         dropoff_address=d.dropoff_address,
         return_at=fmt_brussels(d.return_at) if d.return_at else None,
         passenger_count=d.passenger_count,
+        needs=d.needs,
+        comment=d.comment,
+        passenger_first_name=d.passenger_first_name,
+        passenger_last_name=d.passenger_last_name,
+        passenger_phone=d.passenger_phone,
+        passenger_email=str(d.passenger_email) if d.passenger_email else None,
         refusal_reason=d.refusal_reason,
         cancellation_reason=d.cancellation_reason,
         revision=d.revision,
@@ -338,6 +364,56 @@ async def get_my_demande(
         d = await pax.get_demande(db, passenger.id, demande_id)
     except pax.PassengerError as exc:
         raise ApiProblem(404, "not_found", str(exc)) from exc
+    return _demande_out(d)
+
+
+@router.patch("/demandes/{demande_id}", response_model=DemandeOut, summary="Modifier une demande en attente")
+async def update_my_demande(
+    demande_id: uuid.UUID,
+    body: DemandePatchIn,
+    request: Request,
+    passenger: CurrentPassenger,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> DemandeOut:
+    try:
+        d = await pax.get_demande(db, passenger.id, demande_id)
+    except pax.PassengerError as exc:
+        raise ApiProblem(404, "not_found", str(exc)) from exc
+    if d.status not in {"received", "in_review"}:
+        raise ApiProblem(
+            409,
+            "not_editable",
+            "Cette demande ne peut plus être modifiée car elle a déjà été traitée.",
+        )
+
+    if body.pickup_at is not None:
+        try:
+            d.pickup_at = parse_brussels_local(body.pickup_at)
+        except Exception as exc:
+            raise ApiProblem(422, "invalid_pickup_at", "Date/heure de départ invalide.") from exc
+    if body.return_at is not None:
+        if body.return_at == "":
+            d.return_at = None
+        else:
+            try:
+                d.return_at = parse_brussels_local(body.return_at)
+            except Exception as exc:
+                raise ApiProblem(422, "invalid_return_at", "Date/heure de retour invalide.") from exc
+    if body.pickup_address is not None:
+        d.pickup_address = body.pickup_address
+    if body.dropoff_address is not None:
+        d.dropoff_address = body.dropoff_address
+    if body.pickup_instructions is not None:
+        d.pickup_instructions = body.pickup_instructions or None
+    if body.passenger_count is not None:
+        d.passenger_count = body.passenger_count
+    if body.comment is not None:
+        d.comment = body.comment or None
+
+    d.revision += 1
+    await db.flush()
+    from app.domain.audit import audit
+    await audit(db, _actor(passenger, request), "demande.passenger_updated", "demande", d.id)
     return _demande_out(d)
 
 

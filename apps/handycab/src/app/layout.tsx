@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Poppins, Raleway } from "next/font/google";
 import { Suspense } from "react";
 import { Footer } from "../components/Footer";
+import { FooterServer } from "../components/FooterServer";
 import { Header } from "../components/Header";
 import { HeaderServer } from "../components/HeaderServer";
 import { JsonLd } from "../components/JsonLd";
@@ -74,7 +75,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr-BE" className={`${poppins.variable} ${raleway.variable}`}>
+    <html
+      lang="fr-BE"
+      data-scroll-behavior="smooth"
+      className={`${poppins.variable} ${raleway.variable}`}
+    >
       <body className="min-h-screen antialiased bg-white text-brand-dark">
         <a
           href="#contenu"
@@ -87,7 +92,9 @@ export default function RootLayout({
           <HeaderServer />
         </Suspense>
         <main id="contenu">{children}</main>
-        <Footer />
+        <Suspense fallback={<Footer />}>
+          <FooterServer />
+        </Suspense>
       </body>
     </html>
   );

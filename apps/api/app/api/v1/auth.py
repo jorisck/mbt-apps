@@ -155,6 +155,22 @@ async def verify_email(
 
 
 @router.post(
+    "/resend-verification",
+    response_model=RegisterOut,
+    summary="Renvoyer l'e-mail de vérification",
+)
+async def resend_verification(
+    body: ForgotIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> RegisterOut:
+    await pax.resend_verification(db, body.email, _ip(request))
+    return RegisterOut(
+        message="Si un compte est en attente de vérification pour cette adresse, un nouvel e-mail a été envoyé."
+    )
+
+
+@router.post(
     "/token",
     summary="Connexion (e-mail + mot de passe)",
 )

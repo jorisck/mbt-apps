@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { api } from "@mbt/api-client/server";
 import { z } from "zod";
+import { getAuthenticatedSession } from "../../lib/auth-session";
 
 export type FormState = {
   ok: boolean;
@@ -42,15 +43,38 @@ type Problem = {
   errors?: Record<string, string>;
 };
 
+const API_FIELD_MAP: Record<string, string> = {
+  "passenger.first_name": "firstName",
+  "passenger.last_name": "lastName",
+  "passenger.phone": "phone",
+  "passenger.email": "email",
+  "pickup.formatted": "pickup",
+  "dropoff.formatted": "dropoff",
+  pickup_at: "tripDate",
+  return_at: "returnDate",
+  "needs.notes": "notes",
+  "needs.companions": "companions",
+};
+
 function problemToFormState(error: unknown): FormState {
   const p = (error ?? {}) as Problem;
   const errors: Record<string, string[]> = {};
+  const unmapped: string[] = [];
   for (const [key, value] of Object.entries(p.errors ?? {})) {
-    errors[key] = [value];
+    const field = API_FIELD_MAP[key];
+    if (field) {
+      errors[field] = [value];
+    } else {
+      errors[key] = [value];
+      unmapped.push(value);
+    }
   }
+  const detail = unmapped.length
+    ? unmapped.join(" ")
+    : p.detail || "L'envoi a échoué. Vérifiez les champs et réessayez.";
   return {
     ok: false,
-    message: p.detail || "L'envoi a échoué. Vérifiez les champs et réessayez.",
+    message: detail,
     errors: Object.keys(errors).length ? errors : undefined,
   };
 }
@@ -113,7 +137,7 @@ export async function submitDemande(
         ? `${d.returnDate}T${d.returnTime}`
         : null,
     return_pickup: null,
-    passenger_count: 1,
+    passenger_count: 1 + d.companions,
     passenger: {
       first_name: d.firstName,
       last_name: d.lastName,
@@ -137,7 +161,9 @@ export async function submitDemande(
   };
 
   const ip = await endUserIp();
+  const auth = await getAuthenticatedSession();
   const { error } = await api.POST("/v1/demandes", {
+    headers: auth ? { Authorization: `Bearer ${auth.accessToken}` } : undefined,
     params: {
       header: {
         "Idempotency-Key": d.idempotencyKey ?? crypto.randomUUID(),

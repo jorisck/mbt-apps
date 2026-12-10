@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAuth } from "../../../lib/auth-session";
 import { createAuthClient, type DemandeOut } from "@mbt/api-client/auth";
+import { AccountShell } from "../../../components/AccountShell";
 
 export const metadata: Metadata = {
   title: "Mes demandes — Handycab",
 };
 
 const STATUS_LABELS: Record<string, string> = {
+  received: "Demande reçue",
+  in_review: "En cours d’examen",
+  confirmed: "Confirmée",
   pending: "En attente",
   accepted: "Acceptée",
   refused: "Refusée",
@@ -17,12 +21,15 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  accepted: "bg-emerald-100 text-emerald-700",
-  refused: "bg-red-100 text-red-700",
-  cancelled: "bg-slate-100 text-slate-600",
-  in_progress: "bg-blue-100 text-blue-700",
-  completed: "bg-brand-surface text-brand-muted",
+  received: "bg-brand-yellow text-brand-charcoal border border-brand-yellow-dark/30",
+  in_review: "bg-blue-100 text-blue-800 border border-blue-200",
+  confirmed: "bg-emerald-100 text-emerald-800 border border-emerald-200",
+  pending: "bg-amber-100 text-amber-800 border border-amber-200",
+  accepted: "bg-emerald-100 text-emerald-700 border border-emerald-200",
+  refused: "bg-red-100 text-red-700 border border-red-200",
+  cancelled: "bg-slate-100 text-slate-600 border border-slate-200",
+  in_progress: "bg-blue-100 text-blue-700 border border-blue-200",
+  completed: "bg-brand-surface text-brand-muted border border-brand-border",
 };
 
 const SERVICE_LABELS: Record<string, string> = {
@@ -32,6 +39,44 @@ const SERVICE_LABELS: Record<string, string> = {
   business: "Taxi entreprise",
 };
 
+function formatPickupParts(raw: string): { dateStr: string; timeStr: string } {
+  const fr = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?$/);
+  if (fr) {
+    const [, dd, mm, yyyy, hh = "00", min = "00"] = fr;
+    const dt = new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min)));
+    return {
+      dateStr: dt.toLocaleDateString("fr-BE", {
+        timeZone: "UTC",
+        weekday: "short",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      }),
+      timeStr: dt.toLocaleTimeString("fr-BE", {
+        timeZone: "UTC",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    };
+  }
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return { dateStr: raw, timeStr: "" };
+  return {
+    dateStr: dt.toLocaleDateString("fr-BE", {
+      timeZone: "Europe/Brussels",
+      weekday: "short",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }),
+    timeStr: dt.toLocaleTimeString("fr-BE", {
+      timeZone: "Europe/Brussels",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  };
+}
+
 function DemandeCard({ demande }: { demande: DemandeOut }) {
   const statusLabel = STATUS_LABELS[demande.status] ?? demande.status;
   const statusColor = STATUS_COLORS[demande.status] ?? "bg-brand-surface text-brand-muted";
@@ -39,17 +84,7 @@ function DemandeCard({ demande }: { demande: DemandeOut }) {
   const pickupAddress = (demande.pickup_address as { formatted?: string }).formatted ?? "—";
   const dropoffAddress = (demande.dropoff_address as { formatted?: string }).formatted ?? "—";
 
-  const pickupDate = new Date(demande.pickup_at);
-  const dateStr = pickupDate.toLocaleDateString("fr-BE", {
-    weekday: "short",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  const timeStr = pickupDate.toLocaleTimeString("fr-BE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const { dateStr, timeStr } = formatPickupParts(demande.pickup_at);
 
   return (
     <Link
@@ -91,7 +126,7 @@ interface Props {
 export default async function DemandesPage({ searchParams }: Props) {
   const { scope: rawScope, cursor } = await searchParams;
   const scope = rawScope === "past" ? "past" : "upcoming";
-  const { accessToken } = await requireAuth();
+  const { accessToken, profile } = await requireAuth();
 
   const client = createAuthClient({
     baseUrl: process.env.API_URL ?? "http://api.localhost:8000",
@@ -101,14 +136,23 @@ export default async function DemandesPage({ searchParams }: Props) {
   const result = await client.listDemandes(accessToken, { scope, cursor, limit: 20 });
 
   return (
-    <section className="min-h-screen bg-brand-surface pt-36 pb-20">
-      <div className="mx-auto max-w-2xl px-4 sm:px-6">
-        <div className="mb-2">
-          <Link href="/compte" className="text-[13px] text-brand-accent hover:underline">
-            ← Mon compte
-          </Link>
-        </div>
-        <h1 className="text-[28px] font-bold text-brand-dark mb-6">Mes demandes</h1>
+    <AccountShell
+      firstName={profile.first_name}
+      lastName={profile.last_name}
+      email={profile.email}
+    >
+      <div className="mb-3">
+        <Link
+          href="/compte"
+          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-accent hover:underline"
+        >
+          ← Mon compte
+        </Link>
+      </div>
+      <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+        Mon compte
+      </p>
+      <h1 className="text-[26px] font-bold text-brand-dark mb-6">Mes demandes</h1>
 
         {/* Tabs */}
         <div className="flex gap-2 mb-6">
@@ -174,7 +218,6 @@ export default async function DemandesPage({ searchParams }: Props) {
             )}
           </>
         )}
-      </div>
-    </section>
+    </AccountShell>
   );
 }

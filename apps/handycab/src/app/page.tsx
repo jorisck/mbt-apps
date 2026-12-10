@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { createAuthClient, type DemandeOut } from "@mbt/api-client/auth";
 import { home } from "../../content/home";
 import { site } from "../../content/site";
 import { BookingPanel } from "../components/BookingPanel";
@@ -13,6 +14,8 @@ import {
   RevealItem,
 } from "../components/Reveal";
 import { SectionDivider } from "../components/SectionDivider";
+import { UpcomingRidesBanner } from "../components/UpcomingRidesBanner";
+import { getAuthenticatedSession } from "../lib/auth-session";
 import type { ComponentProps } from "react";
 
 type IconName = ComponentProps<typeof Icon>["name"];
@@ -26,7 +29,28 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  const auth = await getAuthenticatedSession();
+  let upcomingRides: DemandeOut[] = [];
+
+  if (auth) {
+    try {
+      const client = createAuthClient({
+        baseUrl: process.env.API_URL ?? "http://api.localhost:8000",
+        apiKey: process.env.API_BFF_KEY,
+      });
+      const res = await client.listDemandes(auth.accessToken, {
+        scope: "upcoming",
+        limit: 3,
+      });
+      if (res.ok) {
+        upcomingRides = res.data.items;
+      }
+    } catch {
+      // Ignore API errors on home page so public content still renders
+    }
+  }
+
   return (
     <>
       {/* Hero */}
@@ -130,10 +154,20 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Upcoming rides for authenticated clients */}
+      {auth && (
+        <UpcomingRidesBanner
+          firstName={auth.profile.first_name}
+          rides={upcomingRides}
+        />
+      )}
+
       {/* Booking panel */}
       <section
         id="reserver"
-        className="relative z-30 mx-auto mb-8 -mt-16 max-w-6xl px-6 md:-mt-24"
+        className={`relative z-30 mx-auto mb-8 max-w-6xl px-6 ${
+          auth ? "mt-6" : "-mt-16 md:-mt-24"
+        }`}
       >
         <Reveal y={48} scale={0.95}>
           <BookingPanel />

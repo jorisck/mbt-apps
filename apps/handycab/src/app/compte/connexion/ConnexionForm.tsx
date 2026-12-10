@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { login, type AuthState } from "../../actions/auth";
+import { useActionState, useState, useTransition } from "react";
+import { login, resendVerification, type AuthState } from "../../actions/auth";
 
 const initial: AuthState = { ok: false };
 
@@ -11,6 +11,16 @@ const inputClass =
 
 export function ConnexionForm() {
   const [state, action, pending] = useActionState(login, initial);
+  const [resendState, setResendState] = useState<AuthState | null>(null);
+  const [resending, startResend] = useTransition();
+
+  function handleResend() {
+    if (!state.unverifiedEmail) return;
+    startResend(async () => {
+      const res = await resendVerification(state.unverifiedEmail!);
+      setResendState(res);
+    });
+  }
 
   return (
     <form action={action} className="space-y-4">
@@ -50,9 +60,28 @@ export function ConnexionForm() {
       </div>
 
       {state.message && !state.ok && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700">
-          {state.message}
-        </p>
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 space-y-2">
+          <p>{state.message}</p>
+          {state.unverifiedEmail && (
+            <div>
+              {resendState?.ok ? (
+                <p className="font-medium text-emerald-700">{resendState.message}</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resending}
+                  className="font-semibold underline hover:no-underline disabled:opacity-60"
+                >
+                  {resending ? "Envoi en cours…" : "Renvoyer le lien de vérification"}
+                </button>
+              )}
+              {resendState && !resendState.ok && resendState.message && (
+                <p className="mt-1 text-red-700">{resendState.message}</p>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       <button

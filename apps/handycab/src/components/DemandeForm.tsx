@@ -1,8 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { submitDemande, type FormState } from "../app/actions/demande";
 import { Icon } from "./Icon";
+
+export interface PassengerProfile {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+}
 
 /* ─── Constants ──────────────────────────────────────────────── */
 const MOBILITY_OPTIONS = [
@@ -14,14 +22,38 @@ const MOBILITY_OPTIONS = [
 ] as const;
 
 const inputClass =
-  "h-12 w-full rounded-xl border border-brand-border bg-brand-surface px-3.5 text-[14px] text-brand-dark transition-all placeholder:text-slate-400 focus:border-brand-dark focus:bg-white focus:outline-none focus:shadow-[0_0_0_3px_rgba(249,205,26,0.25)]";
+  "h-12 w-full rounded-xl border border-brand-border bg-brand-surface px-4 text-[14px] text-brand-dark transition-all placeholder:text-slate-400 focus:border-brand-dark focus:bg-white focus:outline-none focus:shadow-[0_0_0_3px_rgba(249,205,26,0.25)]";
 
-const errorClass = "mt-1 text-[12px] text-red-600";
+const errorClass = "mt-1.5 text-[12px] text-red-600";
 
 const selectClass =
-  "h-12 w-full appearance-none rounded-xl border border-brand-border bg-brand-surface px-3.5 text-[14px] text-brand-dark transition-all focus:border-brand-dark focus:bg-white focus:outline-none focus:shadow-[0_0_0_3px_rgba(249,205,26,0.25)]";
+  "h-12 w-full appearance-none rounded-xl border border-brand-border bg-brand-surface px-4 text-[14px] text-brand-dark transition-all focus:border-brand-dark focus:bg-white focus:outline-none focus:shadow-[0_0_0_3px_rgba(249,205,26,0.25)]";
 
-/* ─── Helper ──────────────────────────────────────────────────── */
+/* ─── Helpers ─────────────────────────────────────────────────── */
+function SectionHeader({
+  step,
+  title,
+  subtitle,
+}: {
+  step: number;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <div className="mb-6 flex items-start gap-3.5 border-b border-slate-100 pb-5">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-yellow text-[13px] font-extrabold text-brand-charcoal">
+        {step}
+      </span>
+      <div>
+        <h2 className="text-[17px] font-bold tracking-tight text-brand-dark sm:text-[18px]">
+          {title}
+        </h2>
+        <p className="mt-0.5 text-[13px] text-slate-500">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
 function FieldLabel({
   icon,
   iconClass,
@@ -34,7 +66,7 @@ function FieldLabel({
   required?: boolean;
 }) {
   return (
-    <label className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+    <label className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
       <Icon name={icon} className={`text-[13px] ${iconClass}`} />
       <span>{label}</span>
       {required && <span className="text-red-500">*</span>}
@@ -51,7 +83,7 @@ function FieldError({ errors, field }: { errors?: Record<string, string[]>; fiel
 /* ─── Success banner ──────────────────────────────────────────── */
 function SuccessBanner() {
   return (
-    <div className="rounded-[24px] border border-emerald-200 bg-emerald-50 p-8 text-center shadow-sm">
+    <div className="rounded-[24px] border border-emerald-200 bg-emerald-50 p-8 text-center shadow-sm sm:p-10">
       <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
         <Icon name="check" className="text-[24px] text-emerald-600" />
       </div>
@@ -75,7 +107,7 @@ function SuccessBanner() {
 }
 
 /* ─── Main form ───────────────────────────────────────────────── */
-export function DemandeForm() {
+export function DemandeForm({ profile = null }: { profile?: PassengerProfile | null }) {
   const initialState: FormState = { ok: false };
   const [state, formAction, pending] = useActionState(submitDemande, initialState);
 
@@ -83,12 +115,33 @@ export function DemandeForm() {
   const elapsedRef = useRef<HTMLInputElement>(null);
   const [idKey] = useState<string>(() => crypto.randomUUID());
 
+  const [bookingFor, setBookingFor] = useState<"self" | "other">("self");
+  const [firstName, setFirstName] = useState(profile?.firstName ?? "");
+  const [lastName, setLastName] = useState(profile?.lastName ?? "");
+  const [phone, setPhone] = useState(profile?.phone ?? "");
+  const [email, setEmail] = useState(profile?.email ?? "");
+
   const [withReturn, setWithReturn] = useState(false);
   const [mobility, setMobility] = useState("none");
   const [companions, setCompanions] = useState(0);
   const [doorToDoor, setDoorToDoor] = useState(false);
 
   const hasNeeds = mobility !== "none" || companions > 0 || doorToDoor;
+
+  function handleBookingForChange(next: "self" | "other") {
+    setBookingFor(next);
+    if (next === "self" && profile) {
+      setFirstName(profile.firstName);
+      setLastName(profile.lastName);
+      setPhone(profile.phone);
+      setEmail(profile.email);
+    } else if (next === "other") {
+      setFirstName("");
+      setLastName("");
+      setPhone("");
+      setEmail("");
+    }
+  }
 
   function handleSubmit() {
     if (elapsedRef.current) {
@@ -101,160 +154,233 @@ export function DemandeForm() {
   }
 
   return (
-    <div className="relative rounded-[24px] border border-brand-border bg-white p-6 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.03)] md:p-9">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-yellow/20 text-brand-dark">
-            <Icon name="accessible" className="text-[20px]" />
-          </div>
-          <div>
-            <h2 className="text-[19px] font-bold tracking-tight text-brand-dark sm:text-[21px]">
-              Demande de taxi PMR
-            </h2>
-            <p className="text-[13px] text-slate-500">
-              Remplissez le formulaire — notre équipe confirme votre course
-            </p>
-          </div>
-        </div>
-        <div className="inline-flex items-center gap-2 self-start rounded-full border border-emerald-200/60 bg-emerald-50 px-3.5 py-1.5 text-[12px] font-semibold text-emerald-800 sm:self-center">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-          <span>Prise en charge mutuelle conventionnée</span>
-        </div>
-      </div>
+    <form action={formAction} onSubmit={handleSubmit} className="space-y-8">
+      {/* Hidden anti-spam & meta */}
+      <input
+        type="text"
+        name="hp"
+        className="hidden"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+      />
+      <input type="hidden" name="idempotencyKey" value={idKey} />
+      <input type="hidden" name="elapsedMs" defaultValue="0" ref={elapsedRef} />
 
       {/* Global error */}
       {!state.ok && state.message && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-[14px] text-red-700">
           {state.message}
         </div>
       )}
 
-      <form action={formAction} onSubmit={handleSubmit} className="mt-6 flex flex-col gap-6">
-        {/* Hidden anti-spam & meta */}
-        {/* Honeypot — hidden from real users */}
-        <input
-          type="text"
-          name="hp"
-          className="hidden"
-          tabIndex={-1}
-          autoComplete="off"
-          aria-hidden="true"
+      {/* ── Section 1: Passenger ────────────────────────────────── */}
+      <section className="rounded-[24px] border border-brand-border bg-white p-6 shadow-[0_12px_36px_-15px_rgba(0,0,0,0.06)] sm:p-8">
+        <SectionHeader
+          step={1}
+          title="Signalétique passager"
+          subtitle="Indiquez pour qui vous effectuez cette réservation."
         />
-        <input type="hidden" name="idempotencyKey" value={idKey} />
-        <input type="hidden" name="elapsedMs" defaultValue="0" ref={elapsedRef} />
 
-        {/* ── 1. Passenger ──────────────────────────────────── */}
-        <fieldset>
-          <legend className="mb-3 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Informations passager
-          </legend>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="flex flex-col">
-              <FieldLabel icon="user" iconClass="text-slate-500" label="Prénom" required />
-              <input
-                className={inputClass}
-                type="text"
-                name="firstName"
-                placeholder="Marie"
-                autoComplete="given-name"
-                required
-              />
-              <FieldError errors={state.errors} field="firstName" />
+        {/* Self vs Other selector */}
+        <div className="mb-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => handleBookingForChange("self")}
+            className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left transition-all ${
+              bookingFor === "self"
+                ? "border-brand-dark bg-brand-yellow/15 shadow-sm"
+                : "border-brand-border bg-brand-surface hover:border-slate-300"
+            }`}
+          >
+            <span
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                bookingFor === "self"
+                  ? "border-brand-dark bg-brand-dark"
+                  : "border-slate-300 bg-white"
+              }`}
+            >
+              {bookingFor === "self" && (
+                <span className="h-2 w-2 rounded-full bg-brand-yellow" />
+              )}
+            </span>
+            <div>
+              <span className="block text-[14px] font-bold text-brand-dark">
+                Pour moi-même
+              </span>
+              <span className="block text-[12px] text-slate-500">
+                {profile
+                  ? "Vos coordonnées sont pré-remplies automatiquement"
+                  : "Renseignez vos coordonnées de contact"}
+              </span>
             </div>
-            <div className="flex flex-col">
-              <FieldLabel icon="user" iconClass="text-slate-500" label="Nom" required />
-              <input
-                className={inputClass}
-                type="text"
-                name="lastName"
-                placeholder="Dupont"
-                autoComplete="family-name"
-                required
-              />
-              <FieldError errors={state.errors} field="lastName" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleBookingForChange("other")}
+            className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left transition-all ${
+              bookingFor === "other"
+                ? "border-brand-dark bg-brand-yellow/15 shadow-sm"
+                : "border-brand-border bg-brand-surface hover:border-slate-300"
+            }`}
+          >
+            <span
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                bookingFor === "other"
+                  ? "border-brand-dark bg-brand-dark"
+                  : "border-slate-300 bg-white"
+              }`}
+            >
+              {bookingFor === "other" && (
+                <span className="h-2 w-2 rounded-full bg-brand-yellow" />
+              )}
+            </span>
+            <div>
+              <span className="block text-[14px] font-bold text-brand-dark">
+                Pour une autre personne
+              </span>
+              <span className="block text-[12px] text-slate-500">
+                Proche, patient ou bénéficiaire à transporter
+              </span>
             </div>
-            <div className="flex flex-col">
-              <FieldLabel icon="phone" iconClass="text-slate-500" label="Téléphone" required />
-              <input
-                className={inputClass}
-                type="tel"
-                name="phone"
-                placeholder="+32 2 315 31 00"
-                autoComplete="tel"
-                required
-              />
-              <FieldError errors={state.errors} field="phone" />
-            </div>
-            <div className="flex flex-col">
-              <FieldLabel icon="user" iconClass="text-slate-500" label="E-mail" required />
-              <input
-                className={inputClass}
-                type="email"
-                name="email"
-                placeholder="marie@exemple.be"
-                autoComplete="email"
-                required
-              />
-              <FieldError errors={state.errors} field="email" />
-            </div>
+          </button>
+        </div>
+
+        {bookingFor === "self" && !profile && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface px-4 py-3 text-[13px] text-slate-600">
+            <span>Vous avez déjà un compte ? Connectez-vous pour pré-remplir vos coordonnées.</span>
+            <Link
+              href="/compte/connexion"
+              className="font-semibold text-brand-accent hover:underline"
+            >
+              Se connecter →
+            </Link>
           </div>
-        </fieldset>
+        )}
 
-        {/* ── 2. Trip ───────────────────────────────────────── */}
-        <fieldset>
-          <legend className="mb-3 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Trajet aller
-          </legend>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <div className="flex flex-col lg:col-span-2">
-              <FieldLabel icon="origin" iconClass="text-amber-500" label="Adresse de départ" required />
-              <input
-                className={inputClass}
-                type="text"
-                name="pickup"
-                placeholder="Adresse complète ou établissement…"
-                required
-              />
-              <FieldError errors={state.errors} field="pickup" />
-            </div>
-            <div className="flex flex-col lg:col-span-2">
-              <FieldLabel icon="pin" iconClass="text-brand-accent" label="Destination" required />
-              <input
-                className={inputClass}
-                type="text"
-                name="dropoff"
-                placeholder="Clinique, domicile, gare…"
-                required
-              />
-              <FieldError errors={state.errors} field="dropoff" />
-            </div>
-            <div className="flex flex-col">
-              <FieldLabel icon="calendar" iconClass="text-slate-500" label="Date" required />
-              <input
-                className={inputClass}
-                type="date"
-                name="tripDate"
-                required
-              />
-              <FieldError errors={state.errors} field="tripDate" />
-            </div>
-            <div className="flex flex-col">
-              <FieldLabel icon="clock" iconClass="text-slate-500" label="Heure" required />
-              <input
-                className={inputClass}
-                type="time"
-                name="tripTime"
-                required
-              />
-              <FieldError errors={state.errors} field="tripTime" />
-            </div>
+        {bookingFor === "other" && (
+          <p className="mb-6 text-[13px] text-slate-500">
+            Renseignez la signalétique de la personne qui effectuera le trajet.
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="flex flex-col">
+            <FieldLabel icon="user" iconClass="text-slate-500" label="Prénom" required />
+            <input
+              className={inputClass}
+              type="text"
+              name="firstName"
+              placeholder="Marie"
+              autoComplete={bookingFor === "self" ? "given-name" : "off"}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              required
+            />
+            <FieldError errors={state.errors} field="firstName" />
           </div>
-        </fieldset>
+          <div className="flex flex-col">
+            <FieldLabel icon="user" iconClass="text-slate-500" label="Nom" required />
+            <input
+              className={inputClass}
+              type="text"
+              name="lastName"
+              placeholder="Dupont"
+              autoComplete={bookingFor === "self" ? "family-name" : "off"}
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              required
+            />
+            <FieldError errors={state.errors} field="lastName" />
+          </div>
+          <div className="flex flex-col">
+            <FieldLabel icon="phone" iconClass="text-slate-500" label="Téléphone" required />
+            <input
+              className={inputClass}
+              type="tel"
+              name="phone"
+              placeholder="+32 2 315 31 00"
+              autoComplete={bookingFor === "self" ? "tel" : "off"}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              required
+            />
+            <FieldError errors={state.errors} field="phone" />
+          </div>
+          <div className="flex flex-col">
+            <FieldLabel icon="user" iconClass="text-slate-500" label="E-mail" required />
+            <input
+              className={inputClass}
+              type="email"
+              name="email"
+              placeholder="marie@exemple.be"
+              autoComplete={bookingFor === "self" ? "email" : "off"}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <FieldError errors={state.errors} field="email" />
+          </div>
+        </div>
+      </section>
 
-        {/* ── 3. Return trip ────────────────────────────────── */}
-        <div>
-          <label className="flex cursor-pointer select-none items-center gap-2.5">
+      {/* ── Section 2: Trip & Return ────────────────────────────── */}
+      <section className="rounded-[24px] border border-brand-border bg-white p-6 shadow-[0_12px_36px_-15px_rgba(0,0,0,0.06)] sm:p-8">
+        <SectionHeader
+          step={2}
+          title="Trajet aller & retour"
+          subtitle="Indiquez les adresses, la date et l'heure de prise en charge."
+        />
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="flex flex-col">
+            <FieldLabel icon="origin" iconClass="text-amber-500" label="Adresse de départ" required />
+            <input
+              className={inputClass}
+              type="text"
+              name="pickup"
+              placeholder="Adresse complète ou établissement…"
+              required
+            />
+            <FieldError errors={state.errors} field="pickup" />
+          </div>
+          <div className="flex flex-col">
+            <FieldLabel icon="pin" iconClass="text-brand-accent" label="Destination" required />
+            <input
+              className={inputClass}
+              type="text"
+              name="dropoff"
+              placeholder="Clinique, domicile, gare…"
+              required
+            />
+            <FieldError errors={state.errors} field="dropoff" />
+          </div>
+          <div className="flex flex-col">
+            <FieldLabel icon="calendar" iconClass="text-slate-500" label="Date" required />
+            <input
+              className={inputClass}
+              type="date"
+              name="tripDate"
+              required
+            />
+            <FieldError errors={state.errors} field="tripDate" />
+          </div>
+          <div className="flex flex-col">
+            <FieldLabel icon="clock" iconClass="text-slate-500" label="Heure" required />
+            <input
+              className={inputClass}
+              type="time"
+              name="tripTime"
+              required
+            />
+            <FieldError errors={state.errors} field="tripTime" />
+          </div>
+        </div>
+
+        {/* Return trip toggle */}
+        <div className="mt-7 border-t border-slate-100 pt-6">
+          <label className="flex cursor-pointer select-none items-center gap-3">
             <input
               type="checkbox"
               className="h-4 w-4 rounded accent-[#0B0B0F]"
@@ -267,8 +393,8 @@ export function DemandeForm() {
           </label>
 
           {withReturn && (
-            <div className="mt-4 grid grid-cols-1 gap-4 rounded-2xl border border-brand-border bg-brand-surface p-4 sm:grid-cols-2">
-              <p className="col-span-full text-[12px] text-slate-500">
+            <div className="mt-5 grid grid-cols-1 gap-5 rounded-2xl border border-brand-border bg-brand-surface p-5 sm:grid-cols-2">
+              <p className="col-span-full text-[13px] text-slate-500">
                 Le retour empruntera le trajet inverse (destination → départ).
               </p>
               <div className="flex flex-col">
@@ -294,13 +420,18 @@ export function DemandeForm() {
             </div>
           )}
         </div>
+      </section>
 
-        {/* ── 4. PMR needs ──────────────────────────────────── */}
-        <fieldset>
-          <legend className="mb-3 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Configuration PMR &amp; besoins spécifiques
-          </legend>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {/* ── Section 3: PMR Needs ────────────────────────────────── */}
+      <section className="rounded-[24px] border border-brand-border bg-white p-6 shadow-[0_12px_36px_-15px_rgba(0,0,0,0.06)] sm:p-8">
+        <SectionHeader
+          step={3}
+          title="Configuration PMR & besoins spécifiques"
+          subtitle="Précisez l'aide à la mobilité et les éventuels accompagnants pour adapter le véhicule."
+        />
+
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="flex flex-col gap-5">
             <div className="flex flex-col">
               <FieldLabel icon="accessible" iconClass="text-brand-accent" label="Aide à la mobilité" />
               <select
@@ -315,45 +446,6 @@ export function DemandeForm() {
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                Options supplémentaires
-              </span>
-              <label className="flex cursor-pointer select-none items-center gap-3 rounded-xl border border-brand-border bg-brand-surface p-3 transition-colors hover:border-slate-300 hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  name="staysInWheelchair"
-                  className="h-4 w-4 rounded accent-[#0B0B0F]"
-                  disabled={mobility === "none"}
-                />
-                <span className="flex flex-col">
-                  <span className="text-[13px] font-semibold text-brand-dark">
-                    Reste dans le fauteuil pendant le trajet
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Arrimage homologué 4 points
-                  </span>
-                </span>
-              </label>
-              <label className="flex cursor-pointer select-none items-center gap-3 rounded-xl border border-brand-border bg-brand-surface p-3 transition-colors hover:border-slate-300 hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  name="doorToDoor"
-                  className="h-4 w-4 rounded accent-[#0B0B0F]"
-                  checked={doorToDoor}
-                  onChange={(e) => setDoorToDoor(e.target.checked)}
-                />
-                <span className="flex flex-col">
-                  <span className="text-[13px] font-semibold text-brand-dark">
-                    Accompagnement porte-à-porte
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Aide active aux étages ou à l&apos;embarquement
-                  </span>
-                </span>
-              </label>
             </div>
 
             <div className="flex flex-col">
@@ -371,23 +463,70 @@ export function DemandeForm() {
                 ))}
               </select>
             </div>
-
-            <div className="flex flex-col">
-              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                Remarques éventuelles
-              </span>
-              <textarea
-                className="min-h-[96px] w-full resize-none rounded-xl border border-brand-border bg-brand-surface px-3.5 py-3 text-[14px] text-brand-dark transition-all placeholder:text-slate-400 focus:border-brand-dark focus:bg-white focus:outline-none focus:shadow-[0_0_0_3px_rgba(249,205,26,0.25)]"
-                name="notes"
-                placeholder="Type de fauteuil, étage, code d'entrée, instructions particulières…"
-                rows={3}
-              />
-            </div>
           </div>
-        </fieldset>
 
-        {/* ── 5. Consents ───────────────────────────────────── */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-brand-border bg-brand-surface p-5">
+          <div className="flex flex-col gap-3">
+            <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Options supplémentaires
+            </span>
+            <label className="flex cursor-pointer select-none items-center gap-3.5 rounded-xl border border-brand-border bg-brand-surface p-4 transition-colors hover:border-slate-300 hover:bg-slate-50">
+              <input
+                type="checkbox"
+                name="staysInWheelchair"
+                className="h-4 w-4 rounded accent-[#0B0B0F]"
+                disabled={mobility === "none"}
+              />
+              <span className="flex flex-col">
+                <span className="text-[13px] font-semibold text-brand-dark">
+                  Reste dans le fauteuil pendant le trajet
+                </span>
+                <span className="text-[12px] text-slate-500">
+                  Arrimage homologué 4 points
+                </span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer select-none items-center gap-3.5 rounded-xl border border-brand-border bg-brand-surface p-4 transition-colors hover:border-slate-300 hover:bg-slate-50">
+              <input
+                type="checkbox"
+                name="doorToDoor"
+                className="h-4 w-4 rounded accent-[#0B0B0F]"
+                checked={doorToDoor}
+                onChange={(e) => setDoorToDoor(e.target.checked)}
+              />
+              <span className="flex flex-col">
+                <span className="text-[13px] font-semibold text-brand-dark">
+                  Accompagnement porte-à-porte
+                </span>
+                <span className="text-[12px] text-slate-500">
+                  Aide active aux étages ou à l&apos;embarquement
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-col md:col-span-2">
+            <span className="mb-2 block text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Remarques éventuelles
+            </span>
+            <textarea
+              className="min-h-[110px] w-full resize-none rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5 text-[14px] text-brand-dark transition-all placeholder:text-slate-400 focus:border-brand-dark focus:bg-white focus:outline-none focus:shadow-[0_0_0_3px_rgba(249,205,26,0.25)]"
+              name="notes"
+              placeholder="Type de fauteuil, étage, code d'entrée, instructions particulières…"
+              rows={3}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ── Section 4: Consents & Submit ────────────────────────── */}
+      <section className="rounded-[24px] border border-brand-border bg-white p-6 shadow-[0_12px_36px_-15px_rgba(0,0,0,0.06)] sm:p-8">
+        <SectionHeader
+          step={4}
+          title="Confirmation & consentements"
+          subtitle="Validez les conditions pour transmettre votre demande à notre équipe."
+        />
+
+        <div className="flex flex-col gap-4 rounded-2xl border border-brand-border bg-brand-surface p-5">
           <label className="flex cursor-pointer select-none items-start gap-3">
             <input
               type="checkbox"
@@ -395,7 +534,7 @@ export function DemandeForm() {
               className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0B0B0F]"
               required
             />
-            <span className="text-[13px] text-slate-700">
+            <span className="text-[13px] leading-relaxed text-slate-700">
               J&apos;accepte la{" "}
               <a
                 href="/cookie-policy"
@@ -412,15 +551,15 @@ export function DemandeForm() {
           <FieldError errors={state.errors} field="privacyConsent" />
 
           {hasNeeds && (
-            <label className="flex cursor-pointer select-none items-start gap-3">
+            <label className="flex cursor-pointer select-none items-start gap-3 border-t border-brand-border/60 pt-4">
               <input
                 type="checkbox"
                 name="healthConsent"
                 className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0B0B0F]"
                 required={hasNeeds}
               />
-              <span className="text-[13px] text-slate-700">
-                J&apos;autorise la transmission des informations relatives à mes besoins de mobilité
+              <span className="text-[13px] leading-relaxed text-slate-700">
+                J&apos;autorise la transmission des informations relatives aux besoins de mobilité
                 au chauffeur afin d&apos;assurer un service adapté.{" "}
                 <span className="text-red-500">*</span>
               </span>
@@ -428,10 +567,9 @@ export function DemandeForm() {
           )}
         </div>
 
-        {/* ── 6. Submit ─────────────────────────────────────── */}
-        <div className="flex flex-col items-stretch justify-between gap-4 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+        <div className="mt-7 flex flex-col items-stretch justify-between gap-4 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-yellow/20 text-brand-dark">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-yellow/20 text-brand-dark">
               <Icon name="shield" className="text-[16px]" />
             </div>
             <div className="text-[12px] text-slate-600">
@@ -459,7 +597,7 @@ export function DemandeForm() {
             )}
           </button>
         </div>
-      </form>
-    </div>
+      </section>
+    </form>
   );
 }

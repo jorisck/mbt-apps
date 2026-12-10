@@ -35,9 +35,16 @@ export interface DemandeOut {
   service: string;
   pickup_at: string;
   pickup_address: Record<string, unknown>;
+  pickup_instructions?: string | null;
   dropoff_address: Record<string, unknown>;
   return_at: string | null;
   passenger_count: number;
+  needs?: Record<string, unknown> | null;
+  comment?: string | null;
+  passenger_first_name?: string | null;
+  passenger_last_name?: string | null;
+  passenger_phone?: string | null;
+  passenger_email?: string | null;
   refusal_reason: string | null;
   cancellation_reason: string | null;
   revision: number;
@@ -143,6 +150,13 @@ export function createAuthClient(options: { baseUrl: string; apiKey?: string }) 
       });
     },
 
+    resendVerification(email: string) {
+      return req<{ message: string }>("/v1/auth/resend-verification", {
+        method: "POST",
+        body: { email },
+      });
+    },
+
     /** Connexion — retourne une paire de jetons. */
     login(body: { email: string; password: string; device_label?: string }) {
       return req<TokenOut>("/v1/auth/token", { method: "POST", body });
@@ -185,6 +199,23 @@ export function createAuthClient(options: { baseUrl: string; apiKey?: string }) 
       return req<ProfileOut>("/v1/me", { bearer: access_token });
     },
 
+    /** Mise à jour du profil du passager connecté. */
+    updateProfile(
+      access_token: string,
+      body: {
+        first_name?: string;
+        last_name?: string;
+        phone?: string;
+        language?: string;
+      },
+    ) {
+      return req<ProfileOut>("/v1/me", {
+        method: "PATCH",
+        bearer: access_token,
+        body,
+      });
+    },
+
     /** Liste des demandes du passager (paginated cursor). */
     listDemandes(
       access_token: string,
@@ -204,6 +235,27 @@ export function createAuthClient(options: { baseUrl: string; apiKey?: string }) 
     getDemande(access_token: string, demande_id: string) {
       return req<DemandeOut>(`/v1/me/demandes/${demande_id}`, {
         bearer: access_token,
+      });
+    },
+
+    /** Mise à jour d'une demande tant qu'elle n'est pas encore traitée. */
+    updateDemande(
+      access_token: string,
+      demande_id: string,
+      body: {
+        pickup_at?: string;
+        return_at?: string;
+        pickup_address?: Record<string, unknown>;
+        dropoff_address?: Record<string, unknown>;
+        pickup_instructions?: string;
+        passenger_count?: number;
+        comment?: string;
+      },
+    ) {
+      return req<DemandeOut>(`/v1/me/demandes/${demande_id}`, {
+        method: "PATCH",
+        bearer: access_token,
+        body,
       });
     },
   };

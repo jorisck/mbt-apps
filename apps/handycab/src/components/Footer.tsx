@@ -1,9 +1,25 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { footer, site } from "../../content/site";
 import { Icon } from "./Icon";
 
-export function Footer() {
+export function Footer({
+  loggedIn = false,
+  forceShow = false,
+}: { loggedIn?: boolean; forceShow?: boolean } = {}) {
+  const pathname = usePathname();
+  const isAccountPortal =
+    !forceShow &&
+    (pathname === "/compte" ||
+      pathname.startsWith("/compte/demandes") ||
+      pathname.startsWith("/compte/profil") ||
+      (pathname === "/demande" && loggedIn));
+
+  if (isAccountPortal) return null;
+
   return (
     <footer className="w-full border-t border-brand-border bg-brand-surface">
       <div className="mx-auto max-w-7xl px-6 pb-12 pt-16">

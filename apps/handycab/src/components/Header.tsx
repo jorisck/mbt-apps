@@ -20,6 +20,14 @@ export function Header({ firstName }: HeaderProps = {}) {
     setOpen(false);
   }, [pathname]);
 
+  const isAccountPortal =
+    pathname === "/compte" ||
+    pathname.startsWith("/compte/demandes") ||
+    pathname.startsWith("/compte/profil") ||
+    (pathname === "/demande" && Boolean(firstName));
+
+  if (isAccountPortal) return null;
+
   function isActive(href: string) {
     if (href === "/") return pathname === "/";
     return pathname === href || pathname.startsWith(`${href}/`);

@@ -8,6 +8,7 @@ export type AuthState = {
   ok: boolean;
   message?: string;
   errors?: Record<string, string[]>;
+  unverifiedEmail?: string;
 };
 
 function authClient() {
@@ -70,10 +71,25 @@ export async function login(
   }
 
   const result = await authClient().login({ email, password, device_label: "site_mbt" });
-  if (!result.ok) return apiErrorToState(result.error.detail);
+  if (!result.ok) {
+    const isUnverified = result.error.detail.toLowerCase().includes("vérifiez votre adresse");
+    return {
+      ok: false,
+      message: result.error.detail,
+      ...(isUnverified ? { unverifiedEmail: email } : {}),
+    };
+  }
 
   await setSession({ a: result.data.access_token, r: result.data.refresh_token });
   redirect("/compte");
+}
+
+export async function resendVerification(email: string): Promise<AuthState> {
+  const trimmed = email.trim();
+  if (!trimmed) return { ok: false, message: "Adresse e-mail requise." };
+  const result = await authClient().resendVerification(trimmed);
+  if (!result.ok) return apiErrorToState(result.error.detail);
+  return { ok: true, message: result.data.message };
 }
 
 // ─── Déconnexion ───────────────────────────────────────────────────────────

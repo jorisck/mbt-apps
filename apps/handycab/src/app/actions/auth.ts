@@ -1,13 +1,15 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAuthClient } from "@mbt/api-client/auth";
-import { setSession, clearSession, getSession } from "../../lib/auth-session";
+import { setSession, clearSession, getSession, requireAuth } from "../../lib/auth-session";
 
 export type AuthState = {
   ok: boolean;
   message?: string;
   errors?: Record<string, string[]>;
+  unverifiedEmail?: string;
 };
 
 function authClient() {
@@ -70,10 +72,25 @@ export async function login(
   }
 
   const result = await authClient().login({ email, password, device_label: "site_handycab" });
-  if (!result.ok) return apiErrorToState(result.error.detail);
+  if (!result.ok) {
+    const isUnverified = result.error.detail.toLowerCase().includes("vérifiez votre adresse");
+    return {
+      ok: false,
+      message: result.error.detail,
+      ...(isUnverified ? { unverifiedEmail: email } : {}),
+    };
+  }
 
   await setSession({ a: result.data.access_token, r: result.data.refresh_token });
   redirect("/compte");
+}
+
+export async function resendVerification(email: string): Promise<AuthState> {
+  const trimmed = email.trim();
+  if (!trimmed) return { ok: false, message: "Adresse e-mail requise." };
+  const result = await authClient().resendVerification(trimmed);
+  if (!result.ok) return apiErrorToState(result.error.detail);
+  return { ok: true, message: result.data.message };
 }
 
 // ─── Déconnexion ───────────────────────────────────────────────────────────
@@ -122,4 +139,86 @@ export async function resetPassword(
   const result = await authClient().resetPassword({ token, password });
   if (!result.ok) return apiErrorToState(result.error.detail);
   return { ok: true, message: result.data.message };
+}
+
+// ─── Mise à jour du profil ─────────────────────────────────────────────────
+
+export async function updateProfile(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const { accessToken } = await requireAuth();
+
+  const first_name = (formData.get("first_name") as string | null)?.trim() ?? "";
+  const last_name = (formData.get("last_name") as string | null)?.trim() ?? "";
+  const phone = (formData.get("phone") as string | null)?.trim() ?? "";
+  const language = (formData.get("language") as string | null)?.trim() ?? "fr";
+
+  const errors: Record<string, string[]> = {};
+  if (!first_name) errors.first_name = ["Prénom requis."];
+  if (!last_name) errors.last_name = ["Nom requis."];
+  if (!phone || phone.length < 6) errors.phone = ["Numéro de téléphone invalide."];
+  if (!["fr", "nl", "en"].includes(language)) errors.language = ["Langue invalide."];
+  if (Object.keys(errors).length) return { ok: false, errors };
+
+  const result = await authClient().updateProfile(accessToken, {
+    first_name,
+    last_name,
+    phone,
+    language,
+  });
+
+  if (!result.ok) return apiErrorToState(result.error.detail);
+
+  revalidatePath("/compte");
+  revalidatePath("/compte/profil");
+  return { ok: true, message: "Vos informations ont été mises à jour." };
+}
+
+// ─── Mise à jour d'une demande en attente ──────────────────────────────────
+
+export async function updateDemande(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const { accessToken } = await requireAuth();
+
+  const demandeId = (formData.get("demande_id") as string | null)?.trim() ?? "";
+  const pickupDate = (formData.get("pickup_date") as string | null)?.trim() ?? "";
+  const pickupTime = (formData.get("pickup_time") as string | null)?.trim() ?? "";
+  const returnDate = (formData.get("return_date") as string | null)?.trim() ?? "";
+  const returnTime = (formData.get("return_time") as string | null)?.trim() ?? "";
+  const pickupAddress = (formData.get("pickup_address") as string | null)?.trim() ?? "";
+  const dropoffAddress = (formData.get("dropoff_address") as string | null)?.trim() ?? "";
+  const pickupInstructions = (formData.get("pickup_instructions") as string | null)?.trim() ?? "";
+  const passengerCountRaw = (formData.get("passenger_count") as string | null)?.trim() ?? "1";
+  const comment = (formData.get("comment") as string | null)?.trim() ?? "";
+
+  if (!demandeId) return { ok: false, message: "Identifiant de demande manquant." };
+
+  const errors: Record<string, string[]> = {};
+  if (!pickupDate || !pickupTime) errors.pickup_at = ["Date et heure de départ requises."];
+  if (!pickupAddress) errors.pickup_address = ["Adresse de départ requise."];
+  if (!dropoffAddress) errors.dropoff_address = ["Adresse de destination requise."];
+  const passengerCount = Number(passengerCountRaw);
+  if (!Number.isInteger(passengerCount) || passengerCount < 1 || passengerCount > 8) {
+    errors.passenger_count = ["Entre 1 et 8 passagers."];
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+
+  const result = await authClient().updateDemande(accessToken, demandeId, {
+    pickup_at: `${pickupDate}T${pickupTime}`,
+    return_at: returnDate && returnTime ? `${returnDate}T${returnTime}` : "",
+    pickup_address: { formatted: pickupAddress },
+    dropoff_address: { formatted: dropoffAddress },
+    pickup_instructions: pickupInstructions,
+    passenger_count: passengerCount,
+    comment,
+  });
+
+  if (!result.ok) return apiErrorToState(result.error.detail);
+
+  revalidatePath(`/compte/demandes/${demandeId}`);
+  revalidatePath("/compte/demandes");
+  return { ok: true, message: "Votre demande a bien été modifiée." };
 }

@@ -261,7 +261,7 @@ async def register(
     await db.flush()
 
     raw_token = await _create_one_time_token(db, passenger.id, "email_verify", VERIFY_TTL)
-    link = f"{settings.client_url}/compte/verifier-email?token={raw_token}"
+    link = f"{settings.client_url}/compte/verifier?token={raw_token}"
     await enqueue_email(
         db,
         to=normalized,
@@ -271,6 +271,32 @@ async def register(
     )
     await audit(db, actor, "passenger.registered", "passenger", passenger.id)
     return passenger
+
+
+async def resend_verification(db: AsyncSession, email: str, ip: str | None = None) -> None:
+    """Renvoie un lien de vérification si le compte est en attente. Réponse identique dans tous les cas."""
+    actor = Actor("anonymous", None, ip)
+    if await ratelimit.hit(db, f"pax_resend_verify:ip:{ip or 'unknown'}", IP_WINDOW_S) > IP_LIMIT:
+        return
+    try:
+        normalized = normalize_email(email)
+    except PassengerError:
+        return
+
+    passenger = await db.scalar(select(Passenger).where(Passenger.email == normalized))
+    if passenger is None or passenger.email_verified_at is not None or passenger.status != "pending":
+        return
+
+    raw_token = await _create_one_time_token(db, passenger.id, "email_verify", VERIFY_TTL)
+    link = f"{settings.client_url}/compte/verifier?token={raw_token}"
+    await enqueue_email(
+        db,
+        to=normalized,
+        template="passenger_verify",
+        language=passenger.language,
+        context={"name": passenger.first_name, "link": link},
+    )
+    await audit(db, actor, "passenger.verify.resent", "passenger", passenger.id)
 
 
 # --- Vérification d'e-mail ---------------------------------------------------------------
@@ -480,7 +506,7 @@ async def forgot_password(db: AsyncSession, email: str, ip: str | None = None) -
         return
 
     raw_token = await _create_one_time_token(db, passenger.id, "password_reset", RESET_TTL)
-    link = f"{settings.client_url}/compte/reinitialiser-mot-de-passe?token={raw_token}"
+    link = f"{settings.client_url}/compte/reinitialiser?token={raw_token}"
     await enqueue_email(
         db,
         to=normalized,

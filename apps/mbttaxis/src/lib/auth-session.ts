@@ -50,19 +50,27 @@ export async function getSession(): Promise<Session | null> {
 }
 
 export async function setSession(s: Session): Promise<void> {
-  const jar = await cookies();
-  jar.set(COOKIE_NAME, encode(s), {
-    httpOnly: true,
-    secure: !IS_LOCAL,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30, // 30 jours
-  });
+  try {
+    const jar = await cookies();
+    jar.set(COOKIE_NAME, encode(s), {
+      httpOnly: true,
+      secure: !IS_LOCAL,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30, // 30 jours
+    });
+  } catch {
+    // Appelé depuis un Server Component (lecture seule sur cookies) — ignoré.
+  }
 }
 
 export async function clearSession(): Promise<void> {
-  const jar = await cookies();
-  jar.delete(COOKIE_NAME);
+  try {
+    const jar = await cookies();
+    jar.delete(COOKIE_NAME);
+  } catch {
+    // Appelé depuis un Server Component (lecture seule sur cookies) — ignoré.
+  }
 }
 
 // ─── Auth helpers ──────────────────────────────────────────────────────────

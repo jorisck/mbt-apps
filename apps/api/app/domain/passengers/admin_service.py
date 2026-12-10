@@ -273,7 +273,7 @@ async def resend_verification(
         t.expires_at = now  # invalide immédiatement
 
     raw_token = await _create_verification_token(db, passenger_id)
-    link = f"{settings.client_url}/compte/verifier-email?token={raw_token}"
+    link = f"{settings.client_url}/compte/verifier?token={raw_token}"
     await enqueue_email(
         db,
         to=str(passenger.email),
